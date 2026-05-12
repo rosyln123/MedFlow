@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedFlow - Gerenciador de Filas</title>
+
+    <!-- Tailwind CSS (Estilos) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons (Ícones) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- React e ReactDOM (Lógica) -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    
+    <!-- Babel (Compilador) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+    </style>
+</head>
+<body class="bg-[#111114] text-slate-300 antialiased overflow-hidden">
+    
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const getUrgencyStyle = (level) => {
+          switch(level) {
+            case 5: return { glow: 'bg-red-500', bar: 'bg-red-500', text: 'text-red-400', label: 'Emergência (Imediato)' };
+            case 4: return { glow: 'bg-orange-500', bar: 'bg-orange-500', text: 'text-orange-400', label: 'Muito Urgente' };
+            case 3: return { glow: 'bg-yellow-500', bar: 'bg-yellow-500', text: 'text-yellow-400', label: 'Urgente' };
+            case 2: return { glow: 'bg-emerald-500', bar: 'bg-emerald-500', text: 'text-emerald-400', label: 'Pouco Urgente' };
+            case 1: return { glow: 'bg-blue-500', bar: 'bg-blue-500', text: 'text-blue-400', label: 'Não Urgente' };
+            default: return { glow: 'bg-slate-500', bar: 'bg-slate-500', text: 'text-slate-400', label: 'Geral' };
+          }
+        };
+
+        const formatTimeWaiting = (timestamp, now) => {
+          const diffInMinutes = Math.floor((now - timestamp) / 60000);
+          if (diffInMinutes < 1) return 'Agora';
+          if (diffInMinutes < 60) return `${diffInMinutes}m`;
+          return `${Math.floor(diffInMinutes / 60)}h ${diffInMinutes % 60}m`;
+        };
+
+        const formatDuration = (start, end) => {
+          if (!start || !end) return '-';
+          const diffInMinutes = Math.floor((end - start) / 60000);
+          if (diffInMinutes < 1) return '< 1m';
+          if (diffInMinutes < 60) return `${diffInMinutes}m`;
+          return `${Math.floor(diffInMinutes / 60)}h ${diffInMinutes % 60}m`;
+        };
+
+        function App() {
+          const [patients, setPatients] = useState([]);
+          const [activeTab, setActiveTab] = useState('doctor');
+          const [searchTerm, setSearchTerm] = useState('');
+          const [now, setNow] = useState(Date.now());
+          const [myRoom, setMyRoom] = useState('Consultório 1');
+          const [expandedId, setExpandedId] = useState(null);
+          const [showForm, setShowForm] = useState(false);
+          const [showNotifications, setShowNotifications] = useState(false);
+          const [notifications, setNotifications] = useState([]);
+          const [systemSettings, setSystemSettings] = useState({ autoPriority: true, soundAlert: true });
+
+          const [name, setName] = useState('');
+          const [age, setAge] = useState('');
+          const [specialCondition, setSpecialCondition] = useState('Nenhuma');
+          const [gravity, setGravity] = useState(1);
+          const [observation, setObservation] = useState('');
+          const [medicalNotes, setMedicalNotes] = useState('');
+
+          const [team, setTeam] = useState([
+            { id: 1, name: 'Equipe Médica', email: 'admin@projeto.org', role: 'Administrador', status: 'Ativo' },
+            { id: 2, name: 'Dr. Roberto', email: 'roberto@projeto.org', role: 'Médico', status: 'Ativo' }
+          ]);
+          const [inviteEmail, setInviteEmail] = useState('');
+          const [inviteRole, setInviteRole] = useState('Voluntário Triagem');
+          const [currentUser, setCurrentUser] = useState(team[1]); 
+
+          useEffect(() => {
+            const timer = setInterval(() => setNow(Date.now()), 60000);
+            return () => clearInterval(timer);
+          }, []);
+
+          useEffect(() => {
+            const baseTime = Date.now();
+            setPatients([
+              { id: 1, name: 'João Carlos Mendes', age: 75, specialCondition: 'Idoso', gravity: 3, points: 80, status: 'waiting', timestamp: baseTime - (45 * 60000), observation: 'Dores articulares intensas nos joelhos.' },
+              { id: 2, name: 'Stephanie Soares', age: 28, specialCondition: 'Gestante', gravity: 4, points: 100, status: 'calling', room: 'Consultório 1', timestamp: baseTime - (12 * 60000), callTime: baseTime - (2 * 60000), observation: 'Acompanhamento de rotina, queixa de enjoo.' },
+              { id: 3, name: 'Pedro Henrique', age: 22, specialCondition: 'Nenhuma', gravity: 5, points: 150, status: 'waiting', timestamp: baseTime - (5 * 60000), observation: 'Corte profundo na mão direita.' },
+              { id: 4, name: 'Sra. Lurdes', age: 88, specialCondition: 'Idoso', gravity: 2, points: 120, status: 'waiting', timestamp: baseTime - (60 * 60000), observation: 'Renovação de receita médica.' }
+            ]);
+          }, []);
+
+          const handleRegister = (e) => {
+            e.preventDefault();
+            if (!name || !age) return;
+            
+            let conditionToApply = specialCondition;
+            const ageNum = parseInt(age);
+            let points = 0;
+            
+            if (ageNum >= 60 && conditionToApply === 'Nenhuma') {
+              conditionToApply = 'Idoso';
+            }
+
+            if (systemSettings.autoPriority) {
+              if (ageNum >= 80) points += 100;
+              else if (ageNum >= 60) points += 50;
+              if (conditionToApply === 'Gestante' || conditionToApply === 'PCD') points += 60;
+            }
+            
+            points += (gravity * 20);
+
+            const newPatient = {
+              id: Date.now(), 
+              name, 
+              age: ageNum, 
+              specialCondition: conditionToApply, 
+              gravity, 
+              points, 
+              status: 'waiting', 
+              timestamp: Date.now(), 
+              observation, 
+              medicalNotes: ''
+            };
+            
+            setPatients([...patients, newPatient]);
+            setNotifications(prev => [{ id: Date.now(), text: `Novo doente na fila: ${name}`, time: Date.now() }, ...prev].slice(0, 5));
+            setName(''); setAge(''); setSpecialCondition('Nenhuma'); setGravity(1); setObservation(''); setShowForm(false);
+          };
+
+          const updateStatus = (id, newStatus, notes = '', professional = '') => {
+            setPatients(patients.map(p => {
+              if (p.id === id) {
+                if (newStatus === 'calling') {
+                  return { ...p, status: newStatus, room: myRoom, callTime: Date.now() };
+                }
+                if (newStatus === 'finished' || newStatus === 'cancelled') {
+                  return { ...p, status: newStatus, finishTime: Date.now(), medicalNotes: notes, attendedBy: professional };
+                }
+              }
+              return p;
+            }));
+            if (newStatus === 'finished' || newStatus === 'cancelled') {
+              setMedicalNotes('');
+            }
+          };
+
+          const callNextPatient = () => {
+            if (queue.length > 0) {
+              const nextId = queue[0].id; 
+              updateStatus(nextId, 'calling');
+            }
+          };
+
+          const handleInvite = (e) => {
+            e.preventDefault();
+            if (!inviteEmail) return;
+            const extractName = inviteEmail.split('@')[0];
+            const newMemberName = extractName.charAt(0).toUpperCase() + extractName.slice(1);
+            setTeam([...team, { id: Date.now(), name: newMemberName, email: inviteEmail, role: inviteRole, status: 'Pendente' }]);
+            setInviteEmail('');
+          };
+
+          const handleRemoveMember = (id) => {
+            setTeam(team.filter(member => member.id !== id));
+            setNotifications(prev => [{ id: Date.now(), text: `Membro removido da equipe.`, time: Date.now() }, ...prev].slice(0, 5));
+          };
+
+          const exportCSV = () => {
+            const headers = ["ID Ficha", "Nome Paciente", "Idade", "Condicao Especial", "Gravidade (Nivel)", "Local Atendimento", "Status", "Espera (min)", "Duracao Consulta (min)", "Profissional"];
+            const csvRows = historyList.map(p => {
+              const waitTime = Math.floor(((p.callTime || p.finishTime) - p.timestamp) / 60000);
+              const duration = (p.callTime && p.finishTime) ? Math.floor((p.finishTime - p.callTime) / 60000) : 0;
+              return [
+                p.id, `"${p.name}"`, p.age, `"${p.specialCondition}"`, p.gravity, `"${p.room || '-'}"`, p.status, waitTime, duration, `"${p.attendedBy || 'Não especificado'}"`
+              ].join(",");
+            });
+            const csvString = [headers.join(","), ...csvRows].join("\n");
+            const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.setAttribute("download", `medflow_relatorio_${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          };
+
+          const queue = patients.filter(p => p.status === 'waiting')
+            .filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase()))
+            .sort((a, b) => b.points !== a.points ? b.points - a.points : a.timestamp - b.timestamp);
+            
+          const activeCalls = patients.filter(p => p.status === 'calling').sort((a, b) => b.callTime - a.callTime);
+          const myCurrentPatient = activeCalls.find(p => p.room === myRoom); 
+          const historyList = patients.filter(p => p.status === 'finished' || p.status === 'cancelled').sort((a, b) => b.finishTime - a.finishTime);
+
+          const finishedCount = historyList.filter(p => p.status === 'finished').length;
+          const cancelledCount = historyList.filter(p => p.status === 'cancelled').length;
+          const avgWaitTime = finishedCount > 0 
+            ? Math.floor(historyList.filter(p => p.status === 'finished').reduce((acc, p) => acc + (p.callTime - p.timestamp), 0) / finishedCount / 60000)
+            : 0;
+
+          const getInitials = (fullName) => {
+            if (!fullName) return 'EM';
+            const names = fullName.trim().split(' ');
+            if (names.length === 1) return names[0].charAt(0).toUpperCase();
+            return (names[0].charAt(0) + names[names.length - 1].charAt(0)).toUpperCase();
+          };
+
+          return (
+            <div className="min-h-screen bg-[#111114] flex items-center justify-center p-2 sm:p-6 font-sans text-slate-300">
+              <div className="w-full max-w-[1400px] h-[90vh] min-h-[700px] bg-[#16161A] rounded-[40px] shadow-2xl flex overflow-hidden border border-white/5 relative">
+                
+                {/* SIDEBAR LATERAL */}
+                <div className="w-[88px] flex flex-col items-center py-8 border-r border-white/5 shrink-0 z-10 bg-[#16161A]">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center mb-10 text-white shadow-[0_0_20px_rgba(16,185,129,0.3)]">
+                    <i className="ph ph-heartbeat text-2xl"></i>
+                  </div>
+                  <nav className="flex flex-col gap-6 w-full items-center">
+                    <SidebarIcon iconClass="ph-house" label="Triagem / Fila" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
+                    <SidebarIcon iconClass="ph-stethoscope" label="Meu Consultório" active={activeTab === 'doctor'} onClick={() => setActiveTab('doctor')} />
+                    <SidebarIcon iconClass="ph-clock-counter-clockwise" label="Histórico" active={activeTab === 'history'} onClick={() => setActiveTab('history')} />
+                    <SidebarIcon iconClass="ph-users" label="Equipe" active={activeTab === 'users'} onClick={() => setActiveTab('users')} />
+                    <SidebarIcon iconClass="ph-monitor-play" label="Tela TV" active={activeTab === 'tv'} onClick={() => setActiveTab('tv')} />
+                  </nav>
+                  <div className="mt-auto">
+                    <SidebarIcon iconClass="ph-gear" label="Config." active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
+                  </div>
+                </div>
+
+                {/* ÁREA DE CONTEÚDO */}
+                <div className="flex-1 flex flex-col h-full bg-[#16161A] overflow-hidden">
+                  
+                  <header className="h-24 px-8 flex items-center justify-between shrink-0 border-b border-white/5">
+                    <div className="flex items-center gap-6">
+                      <h1 className="text-2xl font-bold text-white tracking-wide">MedFlow</h1>
+                      <div className="h-6 w-px bg-white/10 hidden md:block"></div>
+                      <div className="flex items-center gap-2 bg-[#1C1C21] border border-white/5 rounded-xl px-4 py-2">
+                        <i className="ph-fill ph-shield-check text-emerald-500 hidden md:block text-base"></i>
+                        <select 
+                          value={myRoom} onChange={(e) => setMyRoom(e.target.value)}
+                          className="bg-transparent text-emerald-400 text-sm font-bold outline-none cursor-pointer"
+                        >
+                          <option value="Consultório 1" className="bg-[#1C1C21] text-white">Consultório 1</option>
+                          <option value="Consultório 2" className="bg-[#1C1C21] text-white">Consultório 2</option>
+                          <option value="Sala de Triagem" className="bg-[#1C1C21] text-white">Sala de Triagem</option>
+                        </select>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-6">
+                      {activeTab !== 'doctor' && activeTab !== 'tv' && (
+                        <button onClick={() => setShowForm(!showForm)} title="Nova Triagem" className="w-10 h-10 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center hover:bg-emerald-500/20 transition-colors text-emerald-400">
+                          <i className="ph ph-plus text-xl"></i>
+                        </button>
+                      )}
+
+                      <div className="relative">
+                        <button onClick={() => setShowNotifications(!showNotifications)} className="relative text-slate-400 hover:text-white transition-colors p-2">
+                          <i className="ph ph-bell text-xl"></i>
+                          {notifications.length > 0 && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.8)]"></span>}
+                        </button>
+                        {showNotifications && (
+                          <div className="absolute right-0 top-12 w-80 bg-[#1C1C21] rounded-2xl shadow-2xl border border-white/10 p-4 z-50 animate-in slide-in-from-top-2">
+                            <h4 className="font-bold text-white mb-3">Avisos e Entradas</h4>
+                            <div className="space-y-2">
+                              {notifications.length === 0 ? (
+                                <p className="text-sm text-slate-500 text-center py-4">Nenhum aviso novo.</p>
+                              ) : (
+                                notifications.map(n => (
+                                  <div key={n.id} className="p-3 bg-[#111114] rounded-xl border border-white/5">
+                                    <p className="text-sm text-slate-300">{n.text}</p>
+                                    <p className="text-[10px] text-slate-500 mt-1">{new Date(n.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div className="flex items-center gap-3 pl-4 border-l border-white/10">
+                        <div className="w-10 h-10 rounded-full bg-[#1C1C21] border border-white/10 flex items-center justify-center text-emerald-500 font-bold shadow-inner">
+                          {getInitials(currentUser?.name)}
+                        </div>
+                        <div className="hidden sm:flex flex-col">
+                          <select 
+                            value={currentUser?.name || ''} 
+                            onChange={(e) => setCurrentUser(team.find(t => t.name === e.target.value))}
+                            className="bg-transparent font-bold text-sm text-white outline-none cursor-pointer appearance-none"
+                          >
+                            {team.map(member => (
+                              <option key={member.id} value={member.name} className="bg-[#1C1C21]">{member.name}</option>
+                            ))}
+                          </select>
+                          <span className="text-[10px] text-slate-500 font-medium">{currentUser?.role || ''}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </header>
+
+                  <div className="flex-1 flex overflow-hidden relative">
+                    
+                    {/* PAINEL DO MÉDICO */}
+                    {activeTab === 'doctor' && (
+                      <div className="flex-1 flex flex-col p-8 overflow-hidden bg-[#111114]">
+                        <div className="flex justify-between items-end mb-8">
+                          <div>
+                            <h2 className="text-3xl font-bold text-white flex items-center gap-3">
+                              <i className="ph ph-stethoscope text-emerald-500 text-3xl"></i> Painel de Atendimento
+                            </h2>
+                            <p className="text-slate-500 mt-1">Gerencie o fluxo de entrada e saída do <strong>{myRoom}</strong>.</p>
+                          </div>
+                          <div className="bg-[#1C1C21] border border-white/5 px-6 py-3 rounded-2xl hidden sm:flex items-center gap-4">
+                            <span className="text-slate-400 font-medium text-sm">Fila Global:</span>
+                            <span className="text-2xl font-black text-white">{queue.length}</span>
+                          </div>
+                        </div>
+
+                        {myCurrentPatient ? (
+                          <div className="flex-1 bg-[#1C1C21] border border-white/5 rounded-[32px] p-8 shadow-2xl flex flex-col lg:flex-row gap-8 relative overflow-hidden animate-in fade-in zoom-in duration-300">
+                            <div className={`absolute -top-32 -left-32 w-96 h-96 ${getUrgencyStyle(myCurrentPatient.gravity).glow} rounded-full blur-[120px] opacity-10 pointer-events-none`}></div>
+
+                            <div className="w-full lg:w-[400px] flex flex-col gap-6 shrink-0 relative z-10">
+                              <div>
+                                <span className="inline-block bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider mb-4 border border-emerald-500/20">
+                                  Em Consulta
+                                </span>
+                                <h3 className="text-4xl font-black text-white mb-2 leading-tight">{myCurrentPatient.name}</h3>
+                                <p className="text-slate-400 text-lg">{myCurrentPatient.age} anos {myCurrentPatient.specialCondition !== 'Nenhuma' ? `• ${myCurrentPatient.specialCondition}` : ''}</p>
+                              </div>
+
+                              <div className="bg-[#16161A] p-5 rounded-2xl border border-white/5 space-y-4">
+                                <div>
+                                  <p className="text-xs text-slate-500 font-bold uppercase mb-1">Classificação de Risco</p>
+                                  <p className={`text-lg font-bold ${getUrgencyStyle(myCurrentPatient.gravity).text}`}>{getUrgencyStyle(myCurrentPatient.gravity).label}</p>
+                                </div>
+                                <div>
+                                  <p className="text-xs text-slate-500 font-bold uppercase mb-1">Tempo na Sala de Espera</p>
+                                  <p className="text-white font-medium">{formatTimeWaiting(myCurrentPatient.timestamp, myCurrentPatient.callTime)}</p>
+                                </div>
+                              </div>
+
+                              <div className="bg-[#16161A] p-5 rounded-2xl border border-white/5 flex-1">
+                                <p className="text-xs text-emerald-500 font-bold uppercase mb-3 flex items-center gap-2"><i className="ph ph-activity text-base"></i> Sintomas / Notas da Triagem</p>
+                                <p className="text-slate-300 text-sm leading-relaxed">
+                                  {myCurrentPatient.observation || "Paciente não relatou queixas específicas na triagem inicial."}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex-1 flex flex-col relative z-10">
+                              <div className="flex-1 flex flex-col bg-[#16161A] border border-white/5 rounded-2xl overflow-hidden mb-6">
+                                <div className="p-4 border-b border-white/5 bg-[#1C1C21] flex items-center gap-2">
+                                  <i className="ph ph-pen-nib text-xl text-slate-400"></i>
+                                  <h4 className="text-sm font-bold text-white">Prescrição / Notas da Consulta</h4>
+                                </div>
+                                <textarea 
+                                  value={medicalNotes}
+                                  onChange={(e) => setMedicalNotes(e.target.value)}
+                                  placeholder="Digite o diagnóstico, prescrição ou encaminhamentos..."
+                                  className="flex-1 bg-transparent p-6 text-slate-200 outline-none resize-none custom-scrollbar leading-relaxed"
+                                />
+                              </div>
+
+                              <div className="flex gap-4">
+                                <button 
+                                  onClick={() => updateStatus(myCurrentPatient.id, 'finished', medicalNotes, currentUser?.name)}
+                                  className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-black text-lg py-5 rounded-2xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] flex items-center justify-center gap-3"
+                                >
+                                  <i className="ph-fill ph-check-circle text-2xl"></i> Concluir Atendimento
+                                </button>
+                                <button 
+                                  onClick={() => updateStatus(myCurrentPatient.id, 'cancelled', '', currentUser?.name)}
+                                  className="bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-white/10 hover:border-red-500/30 px-6 rounded-2xl font-bold transition-all flex items-center justify-center"
+                                  title="Paciente não está na sala"
+                                >
+                                  <i className="ph-fill ph-x-circle text-2xl"></i> Evasão
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex-1 bg-[#1C1C21] border border-white/5 rounded-[32px] p-12 shadow-inner flex flex-col items-center justify-center relative overflow-hidden">
+                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-500/5 blur-[150px] rounded-full pointer-events-none"></div>
+                            
+                            <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mb-8 border border-white/10 z-10">
+                              <i className="ph ph-stethoscope text-emerald-500 text-5xl opacity-80"></i>
+                            </div>
+                            <h3 className="text-3xl font-bold text-white mb-3 z-10">Consultório Livre</h3>
+                            <p className="text-slate-500 text-lg mb-10 text-center max-w-md z-10">
+                              Não há nenhum paciente na sua sala agora. Puxe o próximo da fila para continuar.
+                            </p>
+
+                            <button 
+                              onClick={callNextPatient}
+                              disabled={queue.length === 0}
+                              className="bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xl px-12 py-6 rounded-[24px] transition-all shadow-[0_0_40px_rgba(16,185,129,0.3)] hover:shadow-[0_0_60px_rgba(16,185,129,0.5)] hover:-translate-y-1 flex items-center gap-4 z-10 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                            >
+                              <i className="ph ph-monitor-play text-3xl"></i> 
+                              {queue.length > 0 ? 'Chamar Próximo da Fila' : 'A Fila Está Vazia'}
+                            </button>
+
+                            {queue.length > 0 && (
+                              <p className="mt-6 text-sm text-slate-400 z-10">
+                                Próximo: <strong className="text-emerald-400">{queue[0].name}</strong> ({getUrgencyStyle(queue[0].gravity).label})
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+            {/* DASHBOARD (Triagem) */}
+            {activeTab === 'dashboard' && (
+              <>
+                <div className="flex-1 p-8 pt-0 overflow-y-auto custom-scrollbar flex flex-col">
+                  <div className="bg-[#1C1C21] rounded-[32px] p-8 flex-1 border border-white/5 shadow-inner flex flex-col relative">
+                    <div className="flex justify-between items-center mb-8 gap-4">
+                      <div className="relative flex-1 max-w-md">
+                        <i className="ph ph-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-base"></i>
+                        <input 
+                          type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Pesquisar na fila..." 
+                          className="w-full bg-[#16161A] border border-white/5 rounded-full pl-11 pr-4 py-2.5 text-sm text-white outline-none focus:border-emerald-500/50 transition-colors"
+                        />
+                      </div>
+                      <div className="text-white font-bold bg-[#16161A] border border-white/5 px-5 py-2.5 rounded-full text-sm">
+                        {queue.length} Aguardando
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pb-8">
+                      {queue.length === 0 ? (
+                        <div className="col-span-full py-12 text-center text-slate-500">Nenhum paciente na fila.</div>
+                      ) : (
+                        queue.map(patient => {
+                          const style = getUrgencyStyle(patient.gravity);
+                          const progressPct = Math.min((patient.points / 150) * 100, 100);
+                          const isExpanded = expandedId === patient.id;
+
+                          return (
+                            <div key={patient.id} className={`bg-[#16161A] rounded-[28px] p-6 relative overflow-hidden border transition-all flex flex-col justify-between ${isExpanded ? 'border-white/20' : 'border-white/5 group hover:border-white/10'} min-h-[200px]`}>
+                              <div className={`absolute -top-12 -right-12 w-40 h-40 ${style.glow} rounded-full blur-[60px] opacity-20 ${!isExpanded ? 'group-hover:opacity-30' : ''} transition-opacity`}></div>
+                              
+                              <div className="relative z-10 flex justify-between items-start mb-4">
+                                <span className="text-xs text-slate-400 font-medium bg-white/5 px-2.5 py-1 rounded-md border border-white/5">
+                                  Chegou: {new Date(patient.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                </span>
+                                <button onClick={() => setExpandedId(isExpanded ? null : patient.id)} className="p-1.5 rounded-full hover:bg-white/10 text-slate-500 hover:text-white transition-colors">
+                                  {isExpanded ? <i className="ph ph-caret-up text-xl"></i> : <i className="ph ph-caret-down text-xl"></i>}
+                                </button>
+                              </div>
+
+                              <div className="relative z-10 flex-1">
+                                <h3 className="text-xl font-bold text-white mb-1">{patient.name}</h3>
+                                <div className="flex gap-2 items-center mt-2">
+                                  {patient.specialCondition !== 'Nenhuma' && <span className="text-[10px] font-bold uppercase bg-purple-500/20 text-purple-400 border border-purple-500/30 px-2 py-0.5 rounded-md">{patient.specialCondition}</span>}
+                                  <span className="text-[10px] font-bold uppercase bg-white/5 text-slate-400 border border-white/10 px-2 py-0.5 rounded-md">{patient.age} anos</span>
+                                  {patient.observation && <i className="ph-fill ph-file-text text-emerald-500 text-xs" title="Possui observações"></i>}
+                                </div>
+                              </div>
+
+                              <div className="relative z-10 mt-6">
+                                <div className="flex justify-between text-xs font-semibold mb-2">
+                                  <span className="text-slate-400">Gravidade: <span className={style.text}>{style.label}</span></span>
+                                  <span className="text-white">{patient.points} pts</span>
+                                </div>
+                                <div className="w-full bg-white/5 rounded-full h-1.5 mb-5 overflow-hidden">
+                                  <div className={`h-1.5 rounded-full ${style.bar}`} style={{ width: `${progressPct}%` }}></div>
+                                </div>
+
+                                <div className="flex justify-between items-center">
+                                  <span className="text-xs text-slate-400 font-medium">Espera: <strong className="text-white">{formatTimeWaiting(patient.timestamp, now)}</strong></span>
+                                  <button onClick={() => updateStatus(patient.id, 'calling', '', currentUser?.name)} className="bg-white/10 hover:bg-white/20 border border-white/5 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors">
+                                    Chamar
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isExpanded && (
+                                <div className="relative z-10 mt-4 pt-4 border-t border-white/5 animate-in fade-in slide-in-from-top-2">
+                                  <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider block mb-2">Observações Clínicas</span>
+                                  <p className="text-sm text-slate-300 bg-[#111114] p-3 rounded-xl border border-white/5">
+                                    {patient.observation || "Nenhuma observação registrada."}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="w-[360px] md:w-[420px] border-l border-white/5 flex flex-col shrink-0 bg-[#16161A]">
+                  {showForm ? (
+                    <div className="p-8 flex-1 overflow-y-auto custom-scrollbar animate-in slide-in-from-right-8 bg-[#1C1C21] rounded-l-[32px] shadow-[-10px_0_30px_rgba(0,0,0,0.5)] border-l border-white/5 m-4">
+                      <div className="flex justify-between items-center mb-8">
+                        <h2 className="text-lg font-bold text-white flex items-center gap-2"><i className="ph ph-plus text-xl text-emerald-500"></i> Nova Triagem</h2>
+                        <button onClick={() => setShowForm(false)} className="text-slate-400 hover:text-white bg-white/5 p-2 rounded-full"><i className="ph-fill ph-x-circle text-2xl"></i></button>
+                      </div>
+                      
+                      <form onSubmit={handleRegister} className="space-y-5">
+                        <div>
+                          <label className="text-xs font-semibold text-slate-500 mb-2 block">Nome Completo</label>
+                          <input type="text" value={name} onChange={(e) => setName(e.target.value)} required className="w-full bg-[#16161A] border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:border-emerald-500/50 outline-none" />
+                        </div>
+                        <div className="flex gap-4">
+                          <div className="w-1/3">
+                            <label className="text-xs font-semibold text-slate-500 mb-2 block">Idade</label>
+                            <input type="number" value={age} onChange={(e) => setAge(e.target.value)} required className="w-full bg-[#16161A] border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:border-emerald-500/50 outline-none text-center" />
+                          </div>
+                          <div className="w-2/3">
+                            <label className="text-xs font-semibold text-slate-500 mb-2 block">Condição Especial</label>
+                            <select value={specialCondition} onChange={(e) => setSpecialCondition(e.target.value)} className="w-full bg-[#16161A] border border-white/5 rounded-xl px-4 py-3 text-sm text-slate-300 focus:border-emerald-500/50 outline-none appearance-none">
+                              <option value="Nenhuma">Nenhuma</option>
+                              <option value="Gestante">Gestante</option>
+                              <option value="PCD">PCD</option>
+                              <option value="Idoso">Idoso (60+)</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-slate-500 mb-2 block flex justify-between">Gravidade <span className="text-emerald-400">{getUrgencyStyle(gravity).label}</span></label>
+                          <div className="bg-[#16161A] border border-white/5 rounded-xl p-1.5 flex gap-1">
+                            {[1, 2, 3, 4, 5].map((lvl) => (
+                              <button key={lvl} type="button" onClick={() => setGravity(lvl)} className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${gravity === lvl ? 'bg-[#2A2A32] text-white shadow-md border border-white/10' : 'text-slate-500 hover:text-slate-300'}`}>{lvl}</button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-slate-500 mb-2 block">Sintomas</label>
+                          <textarea value={observation} onChange={(e) => setObservation(e.target.value)} rows="3" className="w-full bg-[#16161A] border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:border-emerald-500/50 outline-none resize-none custom-scrollbar" />
+                        </div>
+                        <button type="submit" className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black font-black py-4 rounded-xl text-sm transition-colors mt-4 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+                          Adicionar à Fila
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="p-8 pb-4">
+                        <h2 className="text-lg font-bold text-white mb-2">Visão Geral (Atendimentos)</h2>
+                        <p className="text-xs text-slate-500">Pacientes chamados no sistema.</p>
+                      </div>
+
+                      <div className="flex-1 overflow-y-auto px-6 space-y-3 custom-scrollbar pb-8">
+                        {activeCalls.length === 0 ? (
+                          <div className="text-center text-slate-500 text-sm mt-10 bg-[#1C1C21] p-6 rounded-2xl border border-white/5">
+                            Nenhum consultório ocupado no momento.
+                          </div>
+                        ) : (
+                          activeCalls.map((call) => {
+                            const isMyCall = call.room === myRoom;
+                            
+                            return (
+                              <div key={call.id} className={`p-5 rounded-3xl transition-all relative overflow-hidden group
+                                ${isMyCall 
+                                  ? 'bg-gradient-to-br from-emerald-900/30 to-[#1C1C21] border border-emerald-500/20' 
+                                  : 'bg-[#1C1C21] border border-white/5'}
+                              `}>
+                                {isMyCall && <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.8)]"></div>}
+                                
+                                <div className="flex items-center gap-3">
+                                  <div className="w-10 h-10 rounded-full bg-[#2A2A32] flex items-center justify-center shrink-0 border border-white/10 text-white font-bold text-sm">
+                                    {getInitials(call.name)}
+                                  </div>
+                                  <div>
+                                    <h4 className="font-bold text-white text-sm">{call.name}</h4>
+                                    <p className={`text-[11px] font-medium mt-0.5 ${isMyCall ? 'text-emerald-400' : 'text-slate-500'}`}>{call.room}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            )
+                          })
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* TAB: HISTÓRICO E RELATÓRIOS */}
+            {activeTab === 'history' && (
+              <div className="flex-1 overflow-y-auto p-10 custom-scrollbar bg-[#111114]">
+                <div className="max-w-[1200px] mx-auto space-y-8">
+                  <div>
+                    <h2 className="text-3xl font-bold text-white mb-2 flex items-center gap-3">
+                      <i className="ph ph-clock-counter-clockwise text-emerald-500 text-3xl"></i> Relatórios e Prontuários
+                    </h2>
+                    <p className="text-slate-500">Acompanhamento e histórico de todos os pacientes processados hoje.</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div className="bg-[#1C1C21] border border-white/5 rounded-[24px] p-6 shadow-lg relative overflow-hidden">
+                      <div className="absolute -top-10 -right-10 w-32 h-32 bg-emerald-500/10 blur-[40px] rounded-full"></div>
+                      <p className="text-slate-400 text-sm font-bold uppercase mb-2">Atendimentos</p>
+                      <h3 className="text-5xl font-black text-white">{finishedCount}</h3>
+                    </div>
+                    <div className="bg-[#1C1C21] border border-white/5 rounded-[24px] p-6 shadow-lg relative overflow-hidden">
+                      <div className="absolute -top-10 -right-10 w-32 h-32 bg-red-500/10 blur-[40px] rounded-full"></div>
+                      <p className="text-slate-400 text-sm font-bold uppercase mb-2">Cancelados</p>
+                      <h3 className="text-5xl font-black text-white">{cancelledCount}</h3>
+                    </div>
+                    <div className="bg-[#1C1C21] border border-white/5 rounded-[24px] p-6 shadow-lg relative overflow-hidden">
+                      <div className="absolute -top-10 -right-10 w-32 h-32 bg-blue-500/10 blur-[40px] rounded-full"></div>
+                      <p className="text-slate-400 text-sm font-bold uppercase mb-2">Média de Espera</p>
+                      <h3 className="text-5xl font-black text-white">{avgWaitTime} <span className="text-2xl text-slate-500 font-medium">min</span></h3>
+                    </div>
+                    <div onClick={exportCSV} className="bg-[#1C1C21] border border-white/5 rounded-[24px] p-6 shadow-lg relative overflow-hidden flex flex-col justify-center items-center group cursor-pointer hover:bg-white/5 transition-colors">
+                      <i className="ph ph-download-simple text-emerald-500 text-3xl mb-2 group-hover:scale-110 transition-transform"></i>
+                      <p className="text-slate-300 font-bold">Exportar CSV</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#1C1C21] border border-white/5 rounded-[32px] overflow-hidden shadow-2xl">
+                    <div className="p-6 border-b border-white/5 bg-[#16161A] flex justify-between items-center">
+                      <h3 className="font-bold text-white text-lg">Registro de Pacientes</h3>
+                      <div className="relative">
+                        <i className="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-base"></i>
+                        <input 
+                          type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Pesquisar histórico..." 
+                          className="w-full bg-[#1C1C21] border border-white/5 rounded-full pl-9 pr-4 py-2 text-sm text-white outline-none focus:border-emerald-500/50"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="divide-y divide-white/5">
+                      {historyList.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase())).length === 0 ? (
+                        <div className="p-12 text-center text-slate-500">Nenhum registro encontrado.</div>
+                      ) : (
+                        historyList.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase())).map(p => {
+                          const isExpanded = expandedId === p.id;
+                          return (
+                            <div key={p.id} className="hover:bg-white/5 transition-colors">
+                              <div 
+                                className="flex items-center justify-between p-6 cursor-pointer"
+                                onClick={() => setExpandedId(isExpanded ? null : p.id)}
+                              >
+                                <div className="flex-1 flex items-center gap-6">
+                                  <div className={`w-12 h-12 rounded-full flex items-center justify-center border ${p.status === 'finished' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
+                                    {p.status === 'finished' ? <i className="ph-fill ph-check-circle text-2xl"></i> : <i className="ph-fill ph-x-circle text-2xl"></i>}
+                                  </div>
+                                  <div>
+                                    <h4 className="font-bold text-white text-lg">{p.name}</h4>
+                                    <p className="text-slate-500 text-xs mt-1">
+                                      Atendido no {p.room || '-'} • Ficha #{p.id.toString().slice(-4)}
+                                    </p>
+                                  </div>
+                                </div>
+                                
+                                <div className="flex-1 flex items-center justify-between">
+                                  <div className="hidden md:block text-center">
+                                    <p className="text-xs text-slate-500 font-bold uppercase mb-1">Espera</p>
+                                    <p className="text-slate-300 font-mono">{formatDuration(p.timestamp, p.callTime || p.finishTime)}</p>
+                                  </div>
+                                  <div className="hidden md:block text-center">
+                                    <p className="text-xs text-slate-500 font-bold uppercase mb-1">Duração da Consulta</p>
+                                    <p className="text-slate-300 font-mono">{formatDuration(p.callTime, p.finishTime)}</p>
+                                  </div>
+                                  
+                                  <button className="text-emerald-400 hover:text-emerald-300 font-bold text-sm bg-emerald-500/10 px-4 py-2 rounded-xl flex items-center gap-2 transition-colors">
+                                    Prontuário {isExpanded ? <i className="ph ph-caret-up text-xl"></i> : <i className="ph ph-caret-down text-xl"></i>}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isExpanded && (
+                                <div className="p-6 bg-[#16161A] border-t border-white/5 animate-in fade-in slide-in-from-top-4">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="bg-[#1C1C21] p-5 rounded-2xl border border-white/5">
+                                      <h5 className="text-xs font-bold text-emerald-500 uppercase tracking-wider mb-3 flex items-center gap-2"><i className="ph ph-activity text-base"></i> Notas da Triagem</h5>
+                                      <p className="text-slate-300 text-sm leading-relaxed mb-4">
+                                        {p.observation || "Nenhuma queixa inicial registrada."}
+                                      </p>
+                                      <div className="flex gap-4 pt-4 border-t border-white/5">
+                                        <span className="text-xs text-slate-500"><strong>Gravidade:</strong> Nível {p.gravity}</span>
+                                        <span className="text-xs text-slate-500"><strong>Condição:</strong> {p.specialCondition}</span>
+                                      </div>
+                                    </div>
+
+                                    <div className="bg-[#1C1C21] p-5 rounded-2xl border border-white/5 relative overflow-hidden">
+                                      <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
+                                      <h5 className="text-xs font-bold text-emerald-500 uppercase tracking-wider mb-3 flex items-center gap-2"><i className="ph ph-pen-nib text-xl text-slate-400"></i> Registro Médico (Consulta)</h5>
+                                      {p.status === 'cancelled' ? (
+                                        <p className="text-red-400 text-sm font-medium">Paciente não compareceu ou o atendimento foi cancelado.</p>
+                                      ) : (
+                                        <>
+                                          <p className="text-white text-sm leading-relaxed whitespace-pre-wrap mb-4">
+                                            {p.medicalNotes || "Atendimento concluído sem anotações médicas adicionais."}
+                                          </p>
+                                          
+                                          <div className="pt-4 border-t border-white/5 flex items-center gap-3">
+                                            <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-xs font-bold text-slate-400 border border-white/10">
+                                              {p.attendedBy ? getInitials(p.attendedBy) : 'EM'}
+                                            </div>
+                                            <div>
+                                              <p className="text-[10px] text-slate-500 uppercase font-bold">Atendido por</p>
+                                              <p className="text-sm text-emerald-400 font-medium">{p.attendedBy || "Equipe Médica"}</p>
+                                            </div>
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: USUÁRIOS */}
+            {activeTab === 'users' && (
+              <div className="flex-1 overflow-y-auto p-10 custom-scrollbar">
+                <div className="max-w-5xl mx-auto space-y-8">
+                  <div>
+                    <h2 className="text-3xl font-bold text-white mb-2">Gestão de Equipe</h2>
+                    <p className="text-slate-500">Adicione e remova voluntários do sistema de triagem.</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div className="md:col-span-1 bg-[#1C1C21] border border-white/5 rounded-[32px] p-8 h-fit">
+                      <h3 className="font-bold text-white mb-6">Convidar Membro</h3>
+                      <form onSubmit={handleInvite} className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-500 mb-2">E-mail</label>
+                          <div className="relative">
+                            <i className="ph ph-envelope absolute left-4 top-3.5 text-slate-500 text-base"></i>
+                            <input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} className="w-full pl-11 pr-4 py-3 bg-[#16161A] border border-white/5 rounded-xl text-sm text-white outline-none focus:border-emerald-500/50" placeholder="nome@email.com" />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-500 mb-2">Função</label>
+                          <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="w-full bg-[#16161A] border border-white/5 text-white rounded-xl px-4 py-3 text-sm outline-none appearance-none">
+                            <option value="Voluntário Triagem">Voluntário Triagem</option>
+                            <option value="Médico(a)">Médico(a)</option>
+                            <option value="Enfermeiro(a)">Enfermeiro(a)</option>
+                          </select>
+                        </div>
+                        <button type="submit" className="w-full mt-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 font-bold py-3 rounded-xl text-sm transition-colors border border-emerald-500/20">
+                          Enviar Convite
+                        </button>
+                      </form>
+                    </div>
+
+                    <div className="md:col-span-2 bg-[#1C1C21] border border-white/5 rounded-[32px] overflow-hidden">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-[#16161A] border-b border-white/5 text-xs text-slate-500 uppercase">
+                          <tr><th className="px-8 py-5">Membro</th><th className="px-8 py-5">Função</th><th className="px-8 py-5">Status</th><th className="px-8 py-5 text-right">Ações</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 text-sm">
+                          {team.map((member) => (
+                            <tr key={member.id} className="hover:bg-white/5 group">
+                              <td className="px-8 py-5">
+                                <p className="font-bold text-white">{member.name}</p>
+                                <p className="text-slate-500 text-xs mt-1">{member.email}</p>
+                              </td>
+                              <td className="px-8 py-5 text-slate-400">{member.role}</td>
+                              <td className="px-8 py-5">
+                                <span className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${member.status === 'Ativo' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-orange-500/10 text-orange-400 border-orange-500/20'}`}>{member.status}</span>
+                              </td>
+                              <td className="px-8 py-5 text-right">
+                                <button 
+                                  onClick={() => handleRemoveMember(member.id)}
+                                  className="text-slate-500 hover:text-red-400 transition-colors p-2 rounded-lg hover:bg-red-500/10 opacity-0 group-hover:opacity-100"
+                                  title="Remover Membro"
+                                >
+                                  <i className="ph ph-trash text-xl"></i>
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: CONFIGURAÇÕES */}
+            {activeTab === 'settings' && (
+              <div className="flex-1 overflow-y-auto p-10 custom-scrollbar">
+                <div className="max-w-3xl mx-auto space-y-8">
+                  <div>
+                    <h2 className="text-3xl font-bold text-white mb-2">Configurações</h2>
+                    <p className="text-slate-500">Parâmetros do sistema de filas.</p>
+                  </div>
+                  <div className="bg-[#1C1C21] border border-white/5 rounded-[32px] p-8">
+                    <h3 className="font-bold text-white mb-6">Regras Matemáticas (Lei 10.048/2000)</h3>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between p-4 bg-[#16161A] rounded-2xl border border-white/5">
+                        <div>
+                          <p className="text-white font-medium text-sm">Prioridade Automática por Idade (60+ e 80+)</p>
+                          <p className="text-slate-500 text-xs mt-1">Adiciona 50 a 100 pontos no algoritmo.</p>
+                        </div>
+                        <input type="checkbox" checked={systemSettings.autoPriority} onChange={(e) => setSystemSettings({...systemSettings, autoPriority: e.target.checked})} className="w-5 h-5 accent-emerald-500 cursor-pointer" />
+                      </div>
+                      <div className="flex items-center justify-between p-4 bg-[#16161A] rounded-2xl border border-white/5">
+                        <div>
+                          <p className="text-white font-medium text-sm">Alerta de Novas Fichas</p>
+                          <p className="text-slate-500 text-xs mt-1">Notifica no canto superior quando um doente é registrado.</p>
+                        </div>
+                        <input type="checkbox" checked={systemSettings.soundAlert} onChange={(e) => setSystemSettings({...systemSettings, soundAlert: e.target.checked})} className="w-5 h-5 accent-emerald-500 cursor-pointer" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: MODO TV */}
+            {activeTab === 'tv' && (
+              <div className="absolute inset-0 z-50 min-h-screen w-full bg-[#111114] flex flex-col items-center justify-center p-6 md:p-12 font-sans text-white overflow-hidden">
+                <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-emerald-500/10 blur-[120px] rounded-full pointer-events-none"></div>
+                <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] bg-blue-500/10 blur-[120px] rounded-full pointer-events-none"></div>
+
+                <button onClick={() => setActiveTab('dashboard')} className="absolute top-8 left-8 bg-[#1C1C21] border border-white/5 hover:bg-white/10 px-5 py-3 rounded-2xl shadow-lg text-slate-400 hover:text-white transition-all flex items-center z-50">
+                  <i className="ph ph-house text-2xl mr-3"></i> Sair da Tela TV
+                </button>
+
+                <div className="w-full max-w-[1500px] h-full flex flex-col lg:flex-row gap-10 lg:gap-16 z-10 pt-16 lg:pt-0 items-stretch">
+                  <div className="flex-1 flex flex-col justify-center">
+                    <h2 className="text-3xl font-bold text-white flex items-center mb-8"><i className="ph-fill ph-bell mr-4 text-emerald-400 text-4xl animate-bounce"></i> Chamada Atual</h2>
+                    {activeCalls.length > 0 ? (
+                      <div className="bg-[#1C1C21] rounded-[48px] p-12 lg:p-16 border border-white/10 shadow-[0_0_50px_rgba(16,185,129,0.05)] relative overflow-hidden group">
+                        <div className="absolute -top-32 -right-32 w-[500px] h-[500px] bg-emerald-500/20 blur-[100px] rounded-full animate-pulse pointer-events-none"></div>
+                        <div className="relative z-10">
+                          <span className="inline-flex items-center gap-3 bg-emerald-500/20 text-emerald-400 px-6 py-3 rounded-2xl text-xl font-bold uppercase tracking-widest mb-8 border border-emerald-500/30">
+                            <i className="ph ph-monitor-play text-3xl animate-pulse"></i> Dirija-se ao: {activeCalls[0].room}
+                          </span>
+                          <h3 className="text-6xl lg:text-[80px] font-black text-white tracking-tight leading-tight mb-6">{activeCalls[0].name}</h3>
+                          <div className="flex items-center gap-4">
+                            <p className="text-3xl text-slate-400 font-medium bg-[#111114] px-6 py-3 rounded-2xl border border-white/5 inline-block">
+                              ID: <strong className="text-white">#{activeCalls[0].id.toString().slice(-4)}</strong>
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-[#1C1C21] rounded-[48px] p-12 lg:p-16 border border-white/5 flex flex-col items-center justify-center h-full min-h-[400px] relative overflow-hidden">
+                         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-slate-500/5 blur-[120px] rounded-full pointer-events-none"></div>
+                         <i className="ph ph-activity text-7xl text-slate-600 mb-6 opacity-30 z-10"></i>
+                         <p className="text-4xl text-slate-500 font-medium text-center z-10">Aguardando a próxima chamada...</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="w-full lg:w-[500px] xl:w-[600px] bg-[#1C1C21] rounded-[48px] p-10 lg:p-12 border border-white/5 flex flex-col shadow-2xl relative overflow-hidden shrink-0">
+                    <h2 className="text-3xl font-bold text-white mb-10 flex items-center z-10"><i className="ph ph-clock mr-4 text-slate-400 text-3xl"></i> Próximos na Fila</h2>
+                    <div className="space-y-5 flex-1 z-10">
+                      {queue.length === 0 ? (
+                        <div className="text-center text-slate-500 text-2xl mt-12">A fila está vazia.</div>
+                      ) : (
+                        queue.slice(0, 5).map((patient, index) => {
+                          const style = getUrgencyStyle(patient.gravity);
+                          return (
+                            <div key={patient.id} className="flex items-center justify-between p-6 bg-[#16161A] rounded-3xl border border-white/5 relative overflow-hidden">
+                              <div className={`absolute -right-8 -top-8 w-24 h-24 ${style.glow} rounded-full blur-[40px] opacity-20 pointer-events-none`}></div>
+                              <div className="flex items-center gap-6 relative z-10">
+                                <span className="text-4xl font-black text-slate-600 w-12 text-center">{index + 1}º</span>
+                                <div className="flex flex-col">
+                                  <span className="text-2xl font-bold text-slate-200">{patient.name.split(' ')[0]} {patient.name.split(' ').slice(-1)}</span>
+                                  <span className="text-sm text-slate-500 mt-1">{patient.specialCondition !== 'Nenhuma' ? patient.specialCondition : 'Atendimento Geral'}</span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+  );
+}
+
+function SidebarIcon({ iconClass, label, active, onClick }) {
+  return (
+    <button 
+      onClick={onClick} title={label}
+      className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all relative group
+        ${active ? 'bg-white/10 text-white shadow-inner border border-white/5' : 'text-slate-500 hover:text-white hover:bg-white/5'}
+      `}
+    >
+      <i className={`ph ${iconClass} text-2xl`}></i>
+      <span className="absolute left-16 bg-[#2A2A32] text-white text-xs font-bold px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg border border-white/10 whitespace-nowrap z-50">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
